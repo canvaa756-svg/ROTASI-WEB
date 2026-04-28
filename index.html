@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>RotasiMaster AR - Rotasi Bangun Datar 2D | Panel Bawah</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: #000;
+            min-height: 100vh; overflow: hidden; position: fixed; width: 100%; height: 100%;
+        }
+        .ar-container {
+            position: relative; width: 100%; height: 100%; overflow: hidden;
+        }
+        #video-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; z-index: 1; transform: scaleX(-1);
+        }
+        #ar-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; z-index: 2;
+            background: transparent;
+        }
+        
+        /* Panel KONTROL DI BAWAH (Bottom Sheet) */
+        .control-panel-ar {
+            position: absolute; 
+            bottom: 0;
+            left: 0;
+            right: 0;
+            width: 100%;
+            max-height: 45vh;
+            background: rgba(15,23,42,0.95);
+            backdrop-filter: blur(16px);
+            border-radius: 20px 20px 0 0;
+            padding: 10px 12px 12px;
+            z-index: 20;
+            overflow-y: auto;
+            pointer-events: auto;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.4);
+            transition: max-height 0.3s ease;
+        }
+        
+        /* Tombol expand/collapse */
+        .panel-handle {
+            text-align: center;
+            padding: 5px 0;
+            cursor: pointer;
+            margin-bottom: 8px;
+            color: #94a3b8;
+        }
+        .panel-handle i {
+            font-size: 20px;
+        }
+        
+        .control-panel-ar.collapsed {
+            max-height: 50px;
+            overflow: hidden;
+        }
+        
+        .control-panel-ar::-webkit-scrollbar { width: 3px; }
+        .control-panel-ar::-webkit-scrollbar-track { background: #334155; border-radius: 4px; }
+        .control-panel-ar::-webkit-scrollbar-thumb { background: #f97316; border-radius: 4px; }
+        
+        /* Scroll horizontal untuk shape selector */
+        .shape-selector {
+            display: flex;
+            gap: 6px;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            padding-bottom: 5px;
+            margin-bottom: 8px;
+            scrollbar-width: thin;
+        }
+        .shape-selector::-webkit-scrollbar {
+            height: 3px;
+        }
+        
+        .shape-btn {
+            padding: 5px 12px;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: #e2e8f0;
+            border-radius: 20px;
+            font-weight: 500;
+            cursor: pointer;
+            font-size: 0.65rem;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+        .shape-btn.active { background: linear-gradient(95deg, #4f46e5, #f97316); border-color: #f97316; color: white; }
+        .shape-btn i { margin-right: 4px; font-size: 10px; }
+        
+        /* Layout 2 kolom untuk input koordinat */
+        .coord-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .coord-row .coord-input-group {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        .coord-input-group label {
+            font-size: 0.6rem;
+            color: #94a3b8;
+            display: block;
+            margin-bottom: 3px;
+        }
+        .coord-input {
+            display: flex;
+            gap: 6px;
+        }
+        .coord-input input {
+            flex: 1;
+            padding: 5px 8px;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid #475569;
+            border-radius: 10px;
+            color: white;
+            font-size: 0.7rem;
+            text-align: center;
+        }
+        
+        .angle-buttons {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .angle-btn {
+            flex: 1;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            padding: 6px;
+            border-radius: 20px;
+            color: #cbd5e1;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.7rem;
+            text-align: center;
+        }
+        .angle-btn.active { background: linear-gradient(95deg, #4f46e5, #f97316); color: white; }
+        
+        .btn-rotate {
+            width: 100%;
+            padding: 8px;
+            background: linear-gradient(105deg, #4f46e5, #ea580c);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-weight: bold;
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            font-size: 0.75rem;
+        }
+        .btn-animate { background: linear-gradient(105deg, #f97316, #dc2626); }
+        
+        .action-buttons {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+        }
+        .action-btn {
+            flex: 1;
+            padding: 5px;
+            border-radius: 20px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            background: #4f46e5;
+            color: white;
+            font-size: 0.65rem;
+        }
+        .action-btn.warning { background: #f97316; }
+        
+        /* Tabel dan hasil - scroll horizontal */
+        .table-wrapper {
+            overflow-x: auto;
+            margin-top: 6px;
+        }
+        .tabel-hasil {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.55rem;
+            min-width: 250px;
+        }
+        .tabel-hasil th, .tabel-hasil td {
+            border: 1px solid #475569;
+            padding: 4px 6px;
+            text-align: center;
+            color: #e2e8f0;
+        }
+        .tabel-hasil th { background: #4f46e5; color: white; }
+        
+        .rumus-box {
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px;
+            padding: 6px;
+            text-align: center;
+            font-size: 0.55rem;
+            color: #a5f3fc;
+            margin-top: 6px;
+        }
+        .penyelesaian-box {
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px;
+            padding: 6px;
+            font-size: 0.55rem;
+            max-height: 80px;
+            overflow-y: auto;
+            margin-top: 6px;
+            color: #fef3c7;
+        }
+        .animation-status {
+            font-size: 0.55rem;
+            text-align: center;
+            margin-top: 8px;
+            padding: 4px;
+            background: #1e293b;
+            border-radius: 20px;
+            color: #94a3b8;
+        }
+        
+        .ar-title {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 20;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            padding: 5px 12px;
+            border-radius: 25px;
+            color: white;
+            font-size: 0.7rem;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        
+        .status-ar {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 20;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            padding: 5px 10px;
+            border-radius: 25px;
+            color: #4ade80;
+            font-size: 0.6rem;
+            font-weight: bold;
+            pointer-events: none;
+            border: 1px solid #4ade80;
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 48%;
+            left: 10px;
+            z-index: 15;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            padding: 5px 10px;
+            border-radius: 20px;
+            display: flex;
+            gap: 12px;
+            font-size: 0.55rem;
+            pointer-events: none;
+        }
+        .legend-item { display: flex; align-items: center; gap: 5px; color: white; }
+        .color-box { width: 10px; height: 10px; border-radius: 3px; }
+        .color-box.red { background: #e11d48; box-shadow: 0 0 4px #e11d48; }
+        .color-box.green { background: #10b981; box-shadow: 0 0 4px #10b981; }
+        
+        .instruction {
+            position: absolute;
+            bottom: 48%;
+            right: 10px;
+            z-index: 15;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.5rem;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+        
+        @media (min-width: 800px) and (orientation: landscape) {
+            .control-panel-ar {
+                max-height: 40vh;
+            }
+            .legend, .instruction {
+                bottom: 42%;
+            }
+        }
+        
+        /* Tab untuk input koordinat */
+        .coord-tabs {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 8px;
+            overflow-x: auto;
+        }
+        .coord-tab {
+            padding: 3px 10px;
+            background: #1e293b;
+            border-radius: 15px;
+            font-size: 0.6rem;
+            cursor: pointer;
+            color: #94a3b8;
+            white-space: nowrap;
+        }
+        .coord-tab.active {
+            background: #4f46e5;
+            color: white;
+        }
+        .coord-content {
+            display: none;
+        }
+        .coord-content.active {
+            display: block;
+        }
+        
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            background: #1e293b;
+            padding: 5px 10px;
+            border-radius: 25px;
+        }
+        .speed-control input {
+            flex: 1;
+            height: 3px;
+        }
+    </style>
+</head>
+<body>
+<div class="ar-container">
+    <video id="video-bg" autoplay playsinline muted></video>
+    <canvas id="ar-canvas"></canvas>
+    
+    <div class="ar-title">
+        <i class="fas fa-cube"></i> ROTASI MASTER AR
+    </div>
+    <div class="status-ar" id="arStatus">
+        <i class="fas fa-video"></i> Kamera
+    </div>
+    
+    <div class="legend">
+        <div class="legend-item"><div class="color-box red"></div> Objek ASLI</div>
+        <div class="legend-item"><div class="color-box green"></div> Hasil Rotasi</div>
+    </div>
+    <div class="instruction">
+        <i class="fas fa-hand-peace"></i> Geser layar
+    </div>
+    
+    <!-- PANEL DI BAWAH -->
+    <div class="control-panel-ar" id="controlPanel">
+        <div class="panel-handle" id="panelHandle">
+            <i class="fas fa-chevron-down" id="handleIcon"></i>
+        </div>
+        
+        <div class="panel-section">
+            <h3><i class="fas fa-shapes"></i> Pilih Bangun</h3>
+            <div class="shape-selector">
+                <button id="shapePoint" class="shape-btn active"><i class="fas fa-circle"></i> Titik</button>
+                <button id="shapeTriangle" class="shape-btn"><i class="fas fa-triangle"></i> Segitiga</button>
+                <button id="shapeSquare" class="shape-btn"><i class="fas fa-square"></i> Persegi</button>
+                <button id="shapeRectangle" class="shape-btn"><i class="fas fa-rectangle-ad"></i> Persegi Panjang</button>
+                <button id="shapePentagon" class="shape-btn"><i class="fas fa-pentagon"></i> Segi Lima</button>
+                <button id="shapeHexagon" class="shape-btn"><i class="fas fa-hexagon"></i> Segi Enam</button>
+                <button id="shapeCircle" class="shape-btn"><i class="fas fa-circle"></i> Lingkaran</button>
+                <button id="shapeStar" class="shape-btn"><i class="fas fa-star-of-life"></i> Bintang</button>
+            </div>
+        </div>
+        
+        <div class="panel-section">
+            <h3><i class="fas fa-edit"></i> Koordinat & Ukuran</h3>
+            
+            <!-- Tab untuk input koordinat -->
+            <div class="coord-tabs" id="coordTabs"></div>
+            
+            <div id="inputArea"></div>
+            
+            <div class="action-buttons">
+                <button id="applyShapeBtn" class="action-btn"><i class="fas fa-check"></i> Terapkan</button>
+                <button id="resetShapeBtn" class="action-btn warning"><i class="fas fa-undo-alt"></i> Reset</button>
+            </div>
+        </div>
+        
+        <div class="panel-section">
+            <h3><i class="fas fa-undo-alt"></i> Sudut Rotasi</h3>
+            <div class="angle-buttons">
+                <button class="angle-btn active" data-angle="90">90°</button>
+                <button class="angle-btn" data-angle="180">180°</button>
+                <button class="angle-btn" data-angle="270">270°</button>
+                <button class="angle-btn" data-angle="360">360°</button>
+            </div>
+            <button id="rotateBtn" class="btn-rotate"><i class="fas fa-sync-alt"></i> ROTASIKAN</button>
+            <button id="animateBtn" class="btn-rotate btn-animate"><i class="fas fa-play"></i> ANIMASI</button>
+            <button id="stopBtn" class="btn-rotate" style="background:#dc2626; display:none;"><i class="fas fa-stop"></i> STOP</button>
+            <div class="speed-control">
+                <span style="color:#94a3b8; font-size:9px;">⚡ Kecepatan</span>
+                <input type="range" id="speedSlider" min="10" max="80" value="35">
+                <span id="speedValue" style="color:#94a3b8; font-size:9px;">35ms</span>
+            </div>
+        </div>
+        
+        <div class="panel-section">
+            <h3><i class="fas fa-table"></i> Hasil Rotasi</h3>
+            <div class="table-wrapper">
+                <table class="tabel-hasil" id="tabelHasilRotasi">
+                    <thead><tr><th>Titik</th><th>Asli (x,y)</th><th>Hasil (x',y')</th></tr></thead>
+                    <tbody id="tabelBody"><tr><td colspan="3" style="text-align:center;">Belum dirotasi</td></tr></tbody>
+                </table>
+            </div>
+            <div class="rumus-box" id="rumusText">Rumus: (x·cosθ - y·sinθ, x·sinθ + y·cosθ)</div>
+            <div class="penyelesaian-box" id="penyelesaianStep">📐 Pilih sudut, lalu tekan ROTASIKAN</div>
+        </div>
+        <div class="animation-status" id="animStatus">🔴 MERAH = Asli | 🟢 HIJAU = Hasil Rotasi</div>
+    </div>
+</div>
+
+<script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.128.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/" } }
+</script>
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+    
+    // ========== KAMERA LIVE ==========
+    const videoElement = document.getElementById('video-bg');
+    async function startCamera() {
+        try {
+            let stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: "environment" } } });
+            videoElement.srcObject = stream;
+            await videoElement.play();
+            document.getElementById('arStatus').innerHTML = '<i class="fas fa-video"></i> Kamera AR';
+        } catch (err) {
+            try {
+                let stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                videoElement.srcObject = stream;
+                await videoElement.play();
+                document.getElementById('arStatus').innerHTML = '<i class="fas fa-video"></i> Kamera Depan';
+            } catch (error) {
+                document.getElementById('arStatus').innerHTML = '<i class="fas fa-exclamation"></i> Kamera error';
+            }
+        }
+    }
+    startCamera();
+    
+    // --- INISIALISASI THREE.JS ---
+    const canvas = document.getElementById('ar-canvas');
+    const scene = new THREE.Scene();
+    scene.background = null;
+    
+    const camera3D = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera3D.position.set(0, 2, 14);
+    camera3D.lookAt(0, 0, 0);
+    
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setClearColor(0x000000, 0);
+    
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelRenderer.domElement.style.position = 'absolute';
+    labelRenderer.domElement.style.top = '0px';
+    labelRenderer.domElement.style.left = '0px';
+    labelRenderer.domElement.style.pointerEvents = 'none';
+    labelRenderer.domElement.style.zIndex = '5';
+    document.querySelector('.ar-container').appendChild(labelRenderer.domElement);
+    
+    const controls = new OrbitControls(camera3D, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.zoomSpeed = 0.8;
+    controls.enablePan = true;
+    controls.panSpeed = 0.5;
+    controls.target.set(0, 0, 0);
+    
+    // --- DATA ROTASI ---
+    let currentShape = 'point';
+    let currentAngle = 90;
+    
+    let pointData = { x: 3, y: 2 };
+    let trianglePoints = [{ x: 0, y: 3, label:'A'},{ x: -2.5, y: -1.5, label:'B'},{ x: 2.5, y: -1.5, label:'C'}];
+    let squarePoints = [{ x: -2, y:2, label:'A'},{ x:2,y:2,label:'B'},{ x:2,y:-2,label:'C'},{ x:-2,y:-2,label:'D'}];
+    let rectanglePoints = [{ x:-3,y:1.5,label:'A'},{ x:3,y:1.5,label:'B'},{ x:3,y:-1.5,label:'C'},{ x:-3,y:-1.5,label:'D'}];
+    let pentagonPoints=[], hexagonPoints=[], circlePoints=[], starPoints=[];
+    let pentagonParam={center:{x:0,y:0}, radius:3};
+    let hexagonParam={center:{x:0,y:0}, radius:3};
+    let circleParam={center:{x:0,y:0}, radius:3};
+    let starParam={center:{x:0,y:0}, rOuter:3, rInner:1.5};
+    
+    function rotatePt(x,y,deg){ let rad=deg*Math.PI/180, c=Math.cos(rad), s=Math.sin(rad); return { x: x*c - y*s, y: x*s + y*c }; }
+    function rotatePoints(pts,deg){ return pts.map(p=>{ let r=rotatePt(p.x,p.y,deg); return {...r, label:p.label}; }); }
+    function formatNum(n){ let v=Math.round(n*100)/100; return Math.abs(v)<0.01? "0" : v; }
+    
+    function getOriginalPoints() {
+        if(currentShape === 'point') return [pointData];
+        if(currentShape === 'triangle') return trianglePoints;
+        if(currentShape === 'square') return squarePoints;
+        if(currentShape === 'rectangle') return rectanglePoints;
+        if(currentShape === 'pentagon') return pentagonPoints;
+        if(currentShape === 'hexagon') return hexagonPoints;
+        if(currentShape === 'circle') return circlePoints;
+        if(currentShape === 'star') return starPoints;
+        return [];
+    }
+    
+    function genPentagon(){ let pts=[]; for(let i=0;i<5;i++){ let ang=(i*72-90)*Math.PI/180; pts.push({ x: pentagonParam.center.x + Math.cos(ang)*pentagonParam.radius, y: pentagonParam.center.y + Math.sin(ang)*pentagonParam.radius, label: String.fromCharCode(65+i) }); } return pts; }
+    function genHexagon(){ let pts=[]; for(let i=0;i<6;i++){ let ang=(i*60-90)*Math.PI/180; pts.push({ x: hexagonParam.center.x + Math.cos(ang)*hexagonParam.radius, y: hexagonParam.center.y + Math.sin(ang)*hexagonParam.radius, label: String.fromCharCode(65+i) }); } return pts; }
+    function genCircle(){ let pts=[]; for(let i=0;i<48;i++){ let ang=i*7.5*Math.PI/180; pts.push({ x: circleParam.center.x+Math.cos(ang)*circleParam.radius, y: circleParam.center.y+Math.sin(ang)*circleParam.radius, label:'' }); } return pts; }
+    function genStar(){ let pts=[]; for(let i=0;i<10;i++){ let ang=(i*36-90)*Math.PI/180; let r= (i%2===0)? starParam.rOuter : starParam.rInner; pts.push({ x: starParam.center.x+Math.cos(ang)*r, y: starParam.center.y+Math.sin(ang)*r, label:'' }); } return pts; }
+    
+    let originalObject = null;
+    let rotatedObject = null;
+    let trajectoryLines = [];
+    
+    function createShapeObject(points, color, opacity=1, zOffset=0) {
+        if(!points || points.length === 0) return null;
+        const group = new THREE.Group();
+        
+        if(points.length === 1){
+            const sphereGeo = new THREE.SphereGeometry(0.28, 32, 32);
+            const material = new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.5 });
+            const sphere = new THREE.Mesh(sphereGeo, material);
+            sphere.position.set(points[0].x, points[0].y, zOffset);
+            group.add(sphere);
+            return group;
+        }
+        
+        const shape = new THREE.Shape();
+        shape.moveTo(points[0].x, points[0].y);
+        for(let i=1; i<points.length; i++) shape.lineTo(points[i].x, points[i].y);
+        shape.closePath();
+        
+        const extrudeSettings = { steps: 1, depth: 0.1, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3 };
+        const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+        geometry.computeVertexNormals();
+        geometry.center();
+        
+        const material = new THREE.MeshStandardMaterial({ 
+            color: color, side: THREE.DoubleSide, transparent: opacity<1, opacity: opacity,
+            emissive: color, emissiveIntensity: 0.2, roughness: 0.3, metalness: 0.1
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.z = zOffset;
+        
+        const edgesGeo = new THREE.EdgesGeometry(geometry);
+        const edgesMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+        const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+        mesh.add(wireframe);
+        group.add(mesh);
+        return group;
+    }
+    
+    function updateDisplay() {
+        if(originalObject) scene.remove(originalObject);
+        if(rotatedObject) scene.remove(rotatedObject);
+        trajectoryLines.forEach(line => scene.remove(line));
+        trajectoryLines = [];
+        
+        const originalPoints = getOriginalPoints();
+        const rotatedPoints = rotatePoints(originalPoints, currentAngle);
+        
+        originalObject = createShapeObject(originalPoints, 0xe11d48, 1, 0);
+        rotatedObject = createShapeObject(rotatedPoints, 0x10b981, 0.9, 0.05);
+        
+        if(originalObject) scene.add(originalObject);
+        if(rotatedObject) scene.add(rotatedObject);
+        
+        if(originalPoints.length >= 3 && currentAngle !== 0 && currentAngle !== 360) {
+            const steps = 8;
+            for(let i=1; i<steps; i++){
+                let interpAngle = (i/steps) * currentAngle;
+                let trailPts = rotatePoints(originalPoints, interpAngle);
+                if(trailPts.length >= 3){
+                    const points3d = trailPts.map(p => new THREE.Vector3(p.x, p.y, 0.06));
+                    const lineGeo = new THREE.BufferGeometry().setFromPoints(points3d);
+                    const lineMat = new THREE.LineBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.25 });
+                    const trailLine = new THREE.Line(lineGeo, lineMat);
+                    scene.add(trailLine);
+                    trajectoryLines.push(trailLine);
+                }
+            }
+        }
+        
+        updateTabelRotasi(originalPoints, rotatedPoints);
+        updateRumusDanPenyelesaian(originalPoints, rotatedPoints, currentAngle);
+    }
+    
+    function updateTabelRotasi(original, rotated) {
+        const tabelBody = document.getElementById('tabelBody');
+        if(!original || original.length === 0) {
+            tabelBody.innerHTML = '<tr><td colspan="3" style="text-align:center;">Belum ada data</td></tr>';
+            return;
+        }
+        
+        if(currentShape === 'circle' || currentShape === 'star') {
+            tabelBody.innerHTML = `
+                <tr><td colspan="3" style="text-align:center; background:#fef3c7; color:#78350f;">${currentShape.toUpperCase()} memiliki ${original.length} titik<br>Semua titik dirotasi ${currentAngle}°</td></tr>
+                <tr><td style="font-weight:600;">Contoh</td><td>(${formatNum(original[0].x)}, ${formatNum(original[0].y)})</td><td>(${formatNum(rotated[0].x)}, ${formatNum(rotated[0].y)})</td></tr>
+            `;
+        } else {
+            let html = '';
+            for(let i = 0; i < original.length; i++) {
+                const o = original[i];
+                const r = rotated[i];
+                const label = o.label || (original.length === 1 ? 'P' : String.fromCharCode(65 + i));
+                html += `<tr><td style="font-weight:600;">${label}</td><td>(${formatNum(o.x)}, ${formatNum(o.y)})</td><td>(${formatNum(r.x)}, ${formatNum(r.y)})</td></tr>`;
+            }
+            tabelBody.innerHTML = html;
+        }
+    }
+    
+    function updateRumusDanPenyelesaian(orig, rot, angle) {
+        let rad = angle * Math.PI / 180;
+        let c = Math.cos(rad).toFixed(4);
+        let s = Math.sin(rad).toFixed(4);
+        document.getElementById('rumusText').innerHTML = `📐 x'=x·cos${angle}° - y·sin${angle}° | y'=x·sin${angle}° + y·cos${angle}°<br>cos=${c} sin=${s}`;
+        
+        let html = `<strong>📐 Diketahui:</strong><br>• Sudut θ = ${angle}°<br>• Pusat O(0,0)<br>`;
+        if(currentShape === 'point' && orig[0]) {
+            let p = orig[0], pr = rot[0];
+            html += `<strong>✏️ Perhitungan:</strong><br>x' = ${formatNum(p.x)}·${c} - ${formatNum(p.y)}·${s} = ${pr.x.toFixed(3)}<br>y' = ${formatNum(p.x)}·${s} + ${formatNum(p.y)}·${c} = ${pr.y.toFixed(3)}<br><strong>✅ P'(${formatNum(pr.x)}, ${formatNum(pr.y)})</strong>`;
+        } else {
+            html += `<strong>📌 Bangun ${currentShape}</strong><br>`;
+            for(let i=0; i<Math.min(orig.length, 2); i++) {
+                let o = orig[i], r = rot[i];
+                html += `${o.label}: (${formatNum(o.x)},${formatNum(o.y)}) → (${formatNum(r.x)},${formatNum(r.y)})<br>`;
+            }
+            html += `<strong>✅ Rotasi ${angle}° selesai.</strong>`;
+        }
+        document.getElementById('penyelesaianStep').innerHTML = html;
+    }
+    
+    // Animasi
+    let isAnimating = false;
+    let animInterval = null;
+    let animProgress = 0;
+    
+    function startAnimation() {
+        if(isAnimating) return;
+        isAnimating = true;
+        animProgress = 0;
+        const speed = parseInt(document.getElementById('speedSlider').value);
+        const target = currentAngle;
+        
+        document.getElementById('rotateBtn').disabled = true;
+        document.getElementById('animateBtn').style.display = 'none';
+        document.getElementById('stopBtn').style.display = 'block';
+        
+        if(animInterval) clearInterval(animInterval);
+        animInterval = setInterval(() => {
+            animProgress += 8;
+            if(animProgress >= target) {
+                finishAnimation();
+            } else {
+                const originalPoints = getOriginalPoints();
+                const interimPoints = rotatePoints(originalPoints, animProgress);
+                if(rotatedObject) scene.remove(rotatedObject);
+                rotatedObject = createShapeObject(interimPoints, 0x10b981, 0.9, 0.05);
+                if(rotatedObject) scene.add(rotatedObject);
+                document.getElementById('animStatus').innerHTML = `🎬 Animasi ${Math.floor(animProgress)}° / ${target}°`;
+            }
+        }, speed);
+    }
+    
+    function finishAnimation() {
+        if(animInterval) clearInterval(animInterval);
+        isAnimating = false;
+        updateDisplay();
+        document.getElementById('rotateBtn').disabled = false;
+        document.getElementById('animateBtn').style.display = 'block';
+        document.getElementById('stopBtn').style.display = 'none';
+        document.getElementById('animStatus').innerHTML = `✅ Rotasi ${currentAngle}° selesai | 🔴=Asli 🟢=Hasil`;
+    }
+    
+    function stopAnimation() {
+        if(animInterval) clearInterval(animInterval);
+        isAnimating = false;
+        updateDisplay();
+        document.getElementById('rotateBtn').disabled = false;
+        document.getElementById('animateBtn').style.display = 'block';
+        document.getElementById('stopBtn').style.display = 'none';
+        document.getElementById('animStatus').innerHTML = '⏹️ Animasi dihentikan';
+    }
+    
+    function applyRotation() {
+        if(isAnimating) stopAnimation();
+        updateDisplay();
+        document.getElementById('animStatus').innerHTML = `🔄 Rotasi ${currentAngle}° | 🔴=Asli 🟢=Hasil`;
+    }
+    
+    // ========== SISTEM KOORDINAT ==========
+    let gridHelper = null, axesHelpers = [];
+    let axisNumberLabels = [];
+    
+    function addCoordinateSystem() {
+        if(gridHelper) scene.remove(gridHelper);
+        axesHelpers.forEach(item => scene.remove(item));
+        axisNumberLabels.forEach(lbl => scene.remove(lbl));
+        axesHelpers = [];
+        axisNumberLabels = [];
+        
+        const grid = new THREE.GridHelper(16, 24, 0x3b82f6, 0x334155);
+        grid.position.y = -0.1;
+        grid.material.transparent = true;
+        grid.material.opacity = 0.4;
+        scene.add(grid);
+        gridHelper = grid;
+        
+        const xAxisPoints = [new THREE.Vector3(-8, 0, 0), new THREE.Vector3(8, 0, 0)];
+        const xLineGeo = new THREE.BufferGeometry().setFromPoints(xAxisPoints);
+        const xLine = new THREE.Line(xLineGeo, new THREE.LineBasicMaterial({ color: 0xff6666 }));
+        scene.add(xLine);
+        axesHelpers.push(xLine);
+        
+        const yAxisPoints = [new THREE.Vector3(0, -6, 0), new THREE.Vector3(0, 6, 0)];
+        const yLineGeo = new THREE.BufferGeometry().setFromPoints(yAxisPoints);
+        const yLine = new THREE.Line(yLineGeo, new THREE.LineBasicMaterial({ color: 0x66ff66 }));
+        scene.add(yLine);
+        axesHelpers.push(yLine);
+        
+        for(let x = -7; x <= 7; x++) {
+            if(Math.abs(x) < 0.01) continue;
+            const div = document.createElement('div');
+            div.textContent = x;
+            div.style.cssText = 'color:#cbd5e1; font-size:9px; background:rgba(0,0,0,0.5); padding:1px 4px; border-radius:8px; min-width:20px; text-align:center;';
+            const label = new CSS2DObject(div);
+            label.position.set(x, -0.3, 0);
+            scene.add(label);
+            axisNumberLabels.push(label);
+        }
+        
+        for(let y = -5; y <= 5; y++) {
+            if(Math.abs(y) < 0.01) continue;
+            const div = document.createElement('div');
+            div.textContent = y;
+            div.style.cssText = 'color:#cbd5e1; font-size:9px; background:rgba(0,0,0,0.5); padding:1px 4px; border-radius:8px; min-width:20px; text-align:center;';
+            const label = new CSS2DObject(div);
+            label.position.set(-0.3, y, 0);
+            scene.add(label);
+            axisNumberLabels.push(label);
+        }
+        
+        const originDiv = document.createElement('div');
+        originDiv.textContent = 'O(0,0)';
+        originDiv.style.cssText = 'color:#f97316; font-size:9px; background:rgba(0,0,0,0.7); padding:1px 5px; border-radius:12px; border:1px solid #f97316;';
+        const originLabel = new CSS2DObject(originDiv);
+        originLabel.position.set(-0.3, -0.3, 0);
+        scene.add(originLabel);
+        axisNumberLabels.push(originLabel);
+    }
+    
+    function addLights() {
+        const ambient = new THREE.AmbientLight(0x404060, 0.7); scene.add(ambient);
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        mainLight.position.set(5, 8, 4); mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0x4466cc, 0.5); fillLight.position.set(0, -1, 3); scene.add(fillLight);
+        const backLight = new THREE.PointLight(0xffaa66, 0.4); backLight.position.set(-2, 2, -4); scene.add(backLight);
+    }
+    
+    // Panel toggle (expand/collapse)
+    function setupPanelToggle() {
+        const panel = document.getElementById('controlPanel');
+        const handle = document.getElementById('panelHandle');
+        const icon = document.getElementById('handleIcon');
+        let isCollapsed = false;
+        
+        handle.addEventListener('click', () => {
+            isCollapsed = !isCollapsed;
+            if(isCollapsed) {
+                panel.classList.add('collapsed');
+                icon.classList.remove('fa-chevron-down');
+                icon.classList.add('fa-chevron-up');
+            } else {
+                panel.classList.remove('collapsed');
+                icon.classList.remove('fa-chevron-up');
+                icon.classList.add('fa-chevron-down');
+            }
+        });
+    }
+    
+    // Setup input koordinat untuk setiap shape
+    const shapeInputs = {
+        point: '<div class="coord-input-group"><label>📍 Titik P (x, y)</label><div class="coord-input"><input type="number" id="pointX" value="3" step="0.5"><input type="number" id="pointY" value="2" step="0.5"></div></div>',
+        triangle: '<div class="coord-row"><div class="coord-input-group"><label>A (x,y)</label><div class="coord-input"><input id="triAx" value="0"><input id="triAy" value="3"></div></div><div class="coord-input-group"><label>B (x,y)</label><div class="coord-input"><input id="triBx" value="-2.5"><input id="triBy" value="-1.5"></div></div></div><div class="coord-row"><div class="coord-input-group"><label>C (x,y)</label><div class="coord-input"><input id="triCx" value="2.5"><input id="triCy" value="-1.5"></div></div></div>',
+        square: '<div class="coord-row"><div class="coord-input-group"><label>A</label><div class="coord-input"><input id="squareAx" value="-2"><input id="squareAy" value="2"></div></div><div class="coord-input-group"><label>B</label><div class="coord-input"><input id="squareBx" value="2"><input id="squareBy" value="2"></div></div></div><div class="coord-row"><div class="coord-input-group"><label>C</label><div class="coord-input"><input id="squareCx" value="2"><input id="squareCy" value="-2"></div></div><div class="coord-input-group"><label>D</label><div class="coord-input"><input id="squareDx" value="-2"><input id="squareDy" value="-2"></div></div></div>',
+        rectangle: '<div class="coord-row"><div class="coord-input-group"><label>A</label><div class="coord-input"><input id="rectAx" value="-3"><input id="rectAy" value="1.5"></div></div><div class="coord-input-group"><label>B</label><div class="coord-input"><input id="rectBx" value="3"><input id="rectBy" value="1.5"></div></div></div><div class="coord-row"><div class="coord-input-group"><label>C</label><div class="coord-input"><input id="rectCx" value="3"><input id="rectCy" value="-1.5"></div></div><div class="coord-input-group"><label>D</label><div class="coord-input"><input id="rectDx" value="-3"><input id="rectDy" value="-1.5"></div></div></div>',
+        pentagon: '<div class="coord-row"><div class="coord-input-group"><label>Pusat X</label><input id="pentCenterX" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div><div class="coord-input-group"><label>Pusat Y</label><input id="pentCenterY" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div></div><div class="coord-input-group"><label>Radius</label><input id="pentRadius" value="3" type="number" style="width:100%; padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div>',
+        hexagon: '<div class="coord-row"><div class="coord-input-group"><label>Pusat X</label><input id="hexCenterX" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div><div class="coord-input-group"><label>Pusat Y</label><input id="hexCenterY" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div></div><div class="coord-input-group"><label>Radius</label><input id="hexRadius" value="3" type="number" style="width:100%; padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div>',
+        circle: '<div class="coord-row"><div class="coord-input-group"><label>Pusat X</label><input id="circleCenterX" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div><div class="coord-input-group"><label>Pusat Y</label><input id="circleCenterY" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div></div><div class="coord-input-group"><label>Radius</label><input id="circleRadius" value="3" type="number" style="width:100%; padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div>',
+        star: '<div class="coord-row"><div class="coord-input-group"><label>Pusat X</label><input id="starCenterX" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div><div class="coord-input-group"><label>Pusat Y</label><input id="starCenterY" value="0" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div></div><div class="coord-row"><div class="coord-input-group"><label>R Luar</label><input id="starROuter" value="3" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div><div class="coord-input-group"><label>R Dalam</label><input id="starRInner" value="1.5" type="number" style="padding:5px; background:#1e293b; border:1px solid #475569; border-radius:10px; color:white;"></div></div>'
+    };
+    
+    function updateInputArea() {
+        const inputArea = document.getElementById('inputArea');
+        inputArea.innerHTML = shapeInputs[currentShape] || shapeInputs.point;
+    }
+    
+    function setupEventListeners() {
+        const shapes = ['point', 'triangle', 'square', 'rectangle', 'pentagon', 'hexagon', 'circle', 'star'];
+        shapes.forEach(shape => {
+            document.getElementById(`shape${shape.charAt(0).toUpperCase() + shape.slice(1)}`).onclick = () => {
+                currentShape = shape;
+                document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+                document.getElementById(`shape${shape.charAt(0).toUpperCase() + shape.slice(1)}`).classList.add('active');
+                updateInputArea();
+                if(shape === 'pentagon') pentagonPoints = genPentagon();
+                if(shape === 'hexagon') hexagonPoints = genHexagon();
+                if(shape === 'circle') circlePoints = genCircle();
+                if(shape === 'star') starPoints = genStar();
+                applyRotation();
+            };
+        });
+        
+        document.querySelectorAll('.angle-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.angle-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentAngle = parseInt(btn.dataset.angle);
+                applyRotation();
+            };
+        });
+        
+        document.getElementById('rotateBtn').onclick = applyRotation;
+        document.getElementById('animateBtn').onclick = startAnimation;
+        document.getElementById('stopBtn').onclick = stopAnimation;
+        document.getElementById('speedSlider').oninput = () => document.getElementById('speedValue').innerHTML = document.getElementById('speedSlider').value;
+        
+        document.getElementById('applyShapeBtn').onclick = () => {
+            if(currentShape === 'point') {
+                pointData = { x: parseFloat(document.getElementById('pointX').value)||0, y: parseFloat(document.getElementById('pointY').value)||0 };
+            } else if(currentShape === 'triangle') {
+                trianglePoints = [{x:parseFloat(document.getElementById('triAx').value),y:parseFloat(document.getElementById('triAy').value),label:'A'},
+                                  {x:parseFloat(document.getElementById('triBx').value),y:parseFloat(document.getElementById('triBy').value),label:'B'},
+                                  {x:parseFloat(document.getElementById('triCx').value),y:parseFloat(document.getElementById('triCy').value),label:'C'}];
+            } else if(currentShape === 'square') {
+                squarePoints = [{x:parseFloat(document.getElementById('squareAx').value),y:parseFloat(document.getElementById('squareAy').value),label:'A'},
+                                {x:parseFloat(document.getElementById('squareBx').value),y:parseFloat(document.getElementById('squareBy').value),label:'B'},
+                                {x:parseFloat(document.getElementById('squareCx').value),y:parseFloat(document.getElementById('squareCy').value),label:'C'},
+                                {x:parseFloat(document.getElementById('squareDx').value),y:parseFloat(document.getElementById('squareDy').value),label:'D'}];
+            } else if(currentShape === 'rectangle') {
+                rectanglePoints = [{x:parseFloat(document.getElementById('rectAx').value),y:parseFloat(document.getElementById('rectAy').value),label:'A'},
+                                   {x:parseFloat(document.getElementById('rectBx').value),y:parseFloat(document.getElementById('rectBy').value),label:'B'},
+                                   {x:parseFloat(document.getElementById('rectCx').value),y:parseFloat(document.getElementById('rectCy').value),label:'C'},
+                                   {x:parseFloat(document.getElementById('rectDx').value),y:parseFloat(document.getElementById('rectDy').value),label:'D'}];
+            } else if(currentShape === 'pentagon') {
+                pentagonParam = {center:{x:parseFloat(document.getElementById('pentCenterX').value),y:parseFloat(document.getElementById('pentCenterY').value)}, radius:parseFloat(document.getElementById('pentRadius').value)};
+                pentagonPoints = genPentagon();
+            } else if(currentShape === 'hexagon') {
+                hexagonParam = {center:{x:parseFloat(document.getElementById('hexCenterX').value),y:parseFloat(document.getElementById('hexCenterY').value)}, radius:parseFloat(document.getElementById('hexRadius').value)};
+                hexagonPoints = genHexagon();
+            } else if(currentShape === 'circle') {
+                circleParam = {center:{x:parseFloat(document.getElementById('circleCenterX').value),y:parseFloat(document.getElementById('circleCenterY').value)}, radius:parseFloat(document.getElementById('circleRadius').value)};
+                circlePoints = genCircle();
+            } else if(currentShape === 'star') {
+                starParam = {center:{x:parseFloat(document.getElementById('starCenterX').value),y:parseFloat(document.getElementById('starCenterY').value)}, rOuter:parseFloat(document.getElementById('starROuter').value), rInner:parseFloat(document.getElementById('starRInner').value)};
+                starPoints = genStar();
+            }
+            applyRotation();
+        };
+        
+        document.getElementById('resetShapeBtn').onclick = () => {
+            if(currentShape === 'point') {
+                pointData = { x: 3, y: 2 };
+                if(document.getElementById('pointX')) { document.getElementById('pointX').value = 3; document.getElementById('pointY').value = 2; }
+            } else if(currentShape === 'triangle') {
+                trianglePoints = [{ x: 0, y: 3, label:'A'},{ x: -2.5, y: -1.5, label:'B'},{ x: 2.5, y: -1.5, label:'C'}];
+            } else if(currentShape === 'square') {
+                squarePoints = [{ x: -2, y:2, label:'A'},{ x:2,y:2,label:'B'},{ x:2,y:-2,label:'C'},{ x:-2,y:-2,label:'D'}];
+            } else if(currentShape === 'rectangle') {
+                rectanglePoints = [{ x:-3,y:1.5,label:'A'},{ x:3,y:1.5,label:'B'},{ x:3,y:-1.5,label:'C'},{ x:-3,y:-1.5,label:'D'}];
+            } else if(currentShape === 'pentagon') {
+                pentagonParam = {center:{x:0,y:0}, radius:3};
+                pentagonPoints = genPentagon();
+            } else if(currentShape === 'hexagon') {
+                hexagonParam = {center:{x:0,y:0}, radius:3};
+                hexagonPoints = genHexagon();
+            } else if(currentShape === 'circle') {
+                circleParam = {center:{x:0,y:0}, radius:3};
+                circlePoints = genCircle();
+            } else if(currentShape === 'star') {
+                starParam = {center:{x:0,y:0}, rOuter:3, rInner:1.5};
+                starPoints = genStar();
+            }
+            applyRotation();
+        };
+    }
+    
+    function handleResize() {
+        camera3D.aspect = window.innerWidth / window.innerHeight;
+        camera3D.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera3D);
+        labelRenderer.render(scene, camera3D);
+    }
+    
+    function init() {
+        addLights();
+        addCoordinateSystem();
+        setupPanelToggle();
+        setupEventListeners();
+        updateInputArea();
+        pentagonPoints = genPentagon();
+        hexagonPoints = genHexagon();
+        circlePoints = genCircle();
+        starPoints = genStar();
+        updateDisplay();
+        animate();
+        window.addEventListener('resize', handleResize);
+    }
+    
+    init();
+</script>
+</body>
+</html>
